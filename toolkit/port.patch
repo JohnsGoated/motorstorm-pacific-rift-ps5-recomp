@@ -1,0 +1,662 @@
+diff --git a/work/port/CMakeLists.txt b/work/port/CMakeLists.txt
+index 0bc800b..3be051c 100644
+--- a/work/port/CMakeLists.txt
++++ b/work/port/CMakeLists.txt
+@@ -150,8 +150,7 @@ set(SPU_SOURCES "")
+ # Native stand-ins for lifted SPU functions (spu_lifter.py --native-at; run
+ # with SPU_NATIVE=1). Under spu-native/ so tools/spu_cc.sh builds them with
+ # clang like the lifts. Unused unless a lift references them.
+-set(PORT_NATIVE_SPU_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/spu-native/dxtblend_native.c"
+-                            "${CMAKE_CURRENT_SOURCE_DIR}/spu-native/mlaa_skip.c")
++set(PORT_NATIVE_SPU_SOURCES "")   # Apocalypse had two
+ if(PORT_ENABLE_SPU)
+     file(GLOB SPU_LIFTED CONFIGURE_DEPENDS "${SPU_DIR}/*/spu_recomp.c")
+     if(SPU_LIFTED)
+@@ -213,11 +212,13 @@ add_executable(${PROJECT_NAME}
+     port_cpu_check.c
+     native_passes.c
+     re_trace.c
++    port_patches.cpp        # what hooks.py splices calls to
+     ppu_native.cpp          # native stand-ins for lifted PPU code (tools/ppu_native_entries.py)
+     ${PS3RECOMP_SCAFFOLD}
+     ${HLE_NID_TABLE}
+     ${RECOMP_SOURCES}
+     ${SPU_SOURCES}
++    ${PORT_EXTRA_SOURCES}   # the PS5 build adds its own MP3 decoder
+ )
+ 
+ # The lifted SPU sources use bare #include "spu_context.h". Scope that include
+@@ -319,7 +320,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
+ # when the system has it (Fedora: libpng-devel); without it, a gradient. The
+ # library's path only, and the define on ui.cpp alone: an include directory or
+ # a definition on the target would change every lifted TU's compile command.
+-find_package(PNG QUIET)
++if(NOT PS3RECOMP_NO_UI)
++    find_package(PNG QUIET)
++endif()
+ if(PNG_FOUND)
+     target_link_libraries(${PROJECT_NAME} PRIVATE ${PNG_LIBRARIES})
+     # A cross sysroot's own include dir (MinGW: <root>/include, where zlib.h
+diff --git a/work/port/gamefiles.cpp b/work/port/gamefiles.cpp
+index 0edcb06..4948220 100644
+--- a/work/port/gamefiles.cpp
++++ b/work/port/gamefiles.cpp
+@@ -1,4 +1,4 @@
+-/* MotorStorm Apocalypse port: where the game is and what is there -- see gamefiles.h. */
++/* MotorStorm: Pacific Rift port: where the game is and what is there -- see gamefiles.h. */
+ #include "gamefiles.h"
+ 
+ #include <cctype>
+@@ -17,18 +17,17 @@ namespace gamefiles {
+ /* The disc's EBOOT.BIN decrypted, and the same one re-signed for older firmware:
+  * one byte apart, the SDK version in sys_process_param (0x00350001, 0x00340001). */
+ static const char* const k_eboot_sha256[] = {
+-    "5a04b01c6c8a52176a827822a8b9f6b857888bf3dc7b0930a31db307672476e1",
+-    "387c9fb795e1709bd2cf1a1145c0548a0fc911a295aa860a27b41441a15418ff",
++    "bbb7fe2545e54847483439f59cda54e907db23a111d7afe9a1b655624886b287",
+ };
+ bool eboot_sha_ok(const std::string& sha)
+ {
+     for (const char* k : k_eboot_sha256) if (sha == k) return true;
+     return false;
+ }
+-const unsigned long long k_eboot_size = 21318304ull;
+-const char* const k_title_id = "BCES00484";
+-/* USRDIR/ms3.psarc of that disc. */
+-static const unsigned long long k_psarc_size = 3315000640ull;
++const unsigned long long k_eboot_size = 19047304ull;
++const char* const k_title_id = "BCES00129";
++/* USRDIR/ms2.psarc of that disc. */
++static const unsigned long long k_psarc_size = 4811608561ull;
+ /* The cache the game builds in /dev_hdd1 on its first start is about 1.4 GB. */
+ static const unsigned long long k_cache_need = 2048ull << 20;
+ static const unsigned long long k_saves_need = 64ull << 20;
+@@ -231,7 +230,7 @@ Item item(const char* id, const char* name, State st, const std::string& detail,
+ }
+ 
+ const char* const k_rebuild =
+-    "The game's code is built into this port from the EBOOT.elf of BCES-00484 (Europe), version 01.00, "
++    "The game's code is built into this port from the EBOOT.elf of BCES-00129 (Europe), version 01.00, "
+     "and runs only with that one. Another region or version needs the port built again from it "
+     "(scripts/lift.sh, then scripts/build.sh).";
+ 
+@@ -325,7 +324,7 @@ std::string root_of(const std::string& path)
+     if (same_name(name, "USRDIR")) return parent_of(parent_of(p));
+     if (same_name(name, "PS3_GAME") || is_dir(join(p, "USRDIR"))) return parent_of(p);
+     /* A USRDIR by what is in it, whatever it is called. */
+-    if (exists(join(p, "EBOOT.elf")) || exists(join(p, "EBOOT.BIN")) || exists(join(p, "ms3.psarc")))
++    if (exists(join(p, "EBOOT.elf")) || exists(join(p, "EBOOT.BIN")) || exists(join(p, "ms2.psarc")))
+         return parent_of(parent_of(p));
+     return p;
+ }
+@@ -370,7 +369,7 @@ Report check(const std::string& path, const Where& where)
+     } else {
+         r.items.push_back(item("folder", "The game's folder", MISSING,
+             exists(r.root) ? "No PS3_GAME/USRDIR folder in " + r.root : r.root + " does not exist",
+-            "Choose the folder of your own MotorStorm Apocalypse disc dump (BCES-00484, Europe): the one "
++            "Choose the folder of your own MotorStorm: Pacific Rift disc dump (BCES-00129, Europe): the one "
+             "that holds PS3_GAME. PS3_GAME itself, its USRDIR folder or the EBOOT.elf in it work too."));
+     }
+     const char* const after_folder = "Looked for once the game's folder is found";
+@@ -391,10 +390,10 @@ Report check(const std::string& path, const Where& where)
+         } else if (v["TITLE_ID"] != k_title_id) {
+             r.items.push_back(item("sfo", "The disc (PARAM.SFO)", WRONG,
+                 "This is " + v["TITLE_ID"] + (v["TITLE"].empty() ? "" : " (" + v["TITLE"] + ")") +
+-                ", not BCES-00484", k_rebuild));
++                ", not BCES-00129", k_rebuild));
+         } else {
+             r.items.push_back(item("sfo", "The disc (PARAM.SFO)", FOUND,
+-                "BCES-00484" + (v["TITLE"].empty() ? std::string() : ", " + v["TITLE"])));
++                "BCES-00129" + (v["TITLE"].empty() ? std::string() : ", " + v["TITLE"])));
+         }
+     }
+ 
+@@ -426,13 +425,13 @@ Report check(const std::string& path, const Where& where)
+             const long long size = size_of(r.eboot);
+             const std::string sha = sha256_file(r.eboot);
+             if (eboot_sha_ok(sha)) {
+-                r.items.push_back(item("eboot", name, FOUND, "BCES-00484 version 01.00, decrypted"));
++                r.items.push_back(item("eboot", name, FOUND, "BCES-00129 version 01.00, decrypted"));
+             } else if (sha.empty()) {
+                 r.items.push_back(item("eboot", name, WRONG, "EBOOT.elf cannot be read",
+                     "Check that the file can be read by you, or copy it again."));
+             } else {
+                 char d[200];
+-                snprintf(d, sizeof d, "Not the EBOOT.elf of BCES-00484 version 01.00 (%lld bytes, sha256 %.12s...)",
++                snprintf(d, sizeof d, "Not the EBOOT.elf of BCES-00129 version 01.00 (%lld bytes, sha256 %.12s...)",
+                          size, sha.c_str());
+                 r.items.push_back(item("eboot", name, WRONG, d,
+                     std::string(k_rebuild) + " Decrypt the EBOOT.BIN of that disc itself, not of an update "
+@@ -441,28 +440,28 @@ Report check(const std::string& path, const Where& where)
+         }
+     }
+ 
+-    /* 4. ms3.psarc: nearly all of the game's data */
++    /* 4. ms2.psarc: nearly all of the game's data */
+     {
+-        const char* const name = "The game's data (ms3.psarc)";
+-        const std::string psarc = join(r.usrdir, "ms3.psarc");
+-        const char* const whole = "ms3.psarc (3.1 GB) holds the tracks, the vehicles and the sound. Copy the "
++        const char* const name = "The game's data (ms2.psarc)";
++        const std::string psarc = join(r.usrdir, "ms2.psarc");
++        const char* const whole = "ms2.psarc (4.5 GB) holds the tracks, the vehicles and the sound. Copy the "
+                                   "whole PS3_GAME folder of the dump again.";
+         unsigned char head[4] = { 0, 0, 0, 0 };
+         const long long size = have_dir ? size_of(psarc) : -1;
+         if (!have_dir) {
+             r.items.push_back(item("data", name, MISSING, after_folder));
+         } else if (!exists(psarc)) {
+-            r.items.push_back(item("data", name, MISSING, "No ms3.psarc in " + r.usrdir, whole));
++            r.items.push_back(item("data", name, MISSING, "No ms2.psarc in " + r.usrdir, whole));
+         } else if (head_of(psarc, head, 4) != 4 || memcmp(head, "PSAR", 4) != 0) {
+-            r.items.push_back(item("data", name, WRONG, "ms3.psarc is not a PSARC archive", whole));
++            r.items.push_back(item("data", name, WRONG, "ms2.psarc is not a PSARC archive", whole));
+         } else if (size >= 0 && (unsigned long long)size < k_psarc_size) {
+             r.items.push_back(item("data", name, WRONG,
+-                "ms3.psarc is incomplete: " + size_text((unsigned long long)size) + " of " + size_text(k_psarc_size),
++                "ms2.psarc is incomplete: " + size_text((unsigned long long)size) + " of " + size_text(k_psarc_size),
+                 whole));
+         } else if ((unsigned long long)size != k_psarc_size) {
+             r.items.push_back(item("data", name, WARNING,
+-                "ms3.psarc is " + size_text((unsigned long long)size) + ", the disc's is " + size_text(k_psarc_size),
+-                "It is not the file of the BCES-00484 disc. The game may stop while loading."));
++                "ms2.psarc is " + size_text((unsigned long long)size) + ", the disc's is " + size_text(k_psarc_size),
++                "It is not the file of the BCES-00129 disc. The game may stop while loading."));
+         } else {
+             r.items.push_back(item("data", name, FOUND, size_text((unsigned long long)size)));
+         }
+@@ -470,18 +469,17 @@ Report check(const std::string& path, const Where& where)
+ 
+     /* 5. what the game opens outside the archive */
+     {
+-        const char* const name = "Videos, fonts and budgets (ui/, budgets/)";
+-        static const char* const need[] = { "ui/video/evologo_60.avi", "ui/video/maintitles_60.avi", "ui/fonts",
+-                                            "budgets/budgets.xml" };
++        const char* const name = "Videos and fonts (gui/)";
++        static const char* const need[] = { "gui/video", "gui/fonts" };
+         std::string lost;
+         int nlost = 0;
+         for (const char* n : need)
+             if (!exists(join(r.usrdir, n))) { lost += nlost++ ? ", " : ""; lost += n; }
+         if (!have_dir) r.items.push_back(item("media", name, MISSING, after_folder));
+         else if (nlost) r.items.push_back(item("media", name, MISSING, "Not in USRDIR: " + lost,
+-            "The ui and budgets folders are beside ms3.psarc in the dump's USRDIR. Copy the whole PS3_GAME "
++            "The gui folder is beside ms2.psarc in the dump's USRDIR. Copy the whole PS3_GAME "
+             "folder of the dump again."));
+-        else r.items.push_back(item("media", name, FOUND, "The intro videos, ui/fonts and budgets.xml"));
++        else r.items.push_back(item("media", name, FOUND, "The videos and fonts"));
+     }
+ 
+     /* 6. the PS3 system software: the game reads its MP3 decoder and fonts */
+@@ -542,7 +540,7 @@ Report check(const std::string& path, const Where& where)
+             else if (i.id == "eboot") r.problem = i.state == MISSING ? "EBOOT.elf is missing"
+                                                                     : "EBOOT.elf is not the right one";
+             else if (i.id == "sfo") r.problem = i.state == MISSING ? "PARAM.SFO is missing" : "This is another game or region";
+-            else if (i.id == "data") r.problem = i.state == MISSING ? "ms3.psarc is missing" : "ms3.psarc is damaged";
++            else if (i.id == "data") r.problem = i.state == MISSING ? "ms2.psarc is missing" : "ms2.psarc is damaged";
+             else r.problem = "Some of the game's files are missing";
+         }
+         r.ready = false;
+diff --git a/work/port/main.cpp b/work/port/main.cpp
+index 7c276f2..e32ad31 100644
+--- a/work/port/main.cpp
++++ b/work/port/main.cpp
+@@ -119,6 +119,8 @@ uint64_t ppu_guest_call(uint32_t, uint64_t, uint64_t, uint64_t, uint64_t,
+ void     cellGcmTickVBlank(void);
+ void     cellGcmTickFlip(void);
+ int      cellGcm_take_flip_pending(void);
++void     ms_thread_role(int);                /* PS5: ap_host.cpp */
++void     fw_mp3_register(const char* flash); /* PS5: fw_mp3.c */
+ void     cellGcm_rsx_process_fifo(void);      /* drain get -> put */
+ unsigned cellGcm_flip_request_count(void);
+ int      cellGcm_fifo_busy(void);              /* why the last pass stopped short of put: 1 sem, 2 park, 4 behind */
+@@ -374,6 +376,9 @@ static DWORD WINAPI frame_clock(LPVOID)
+             /* Drain the FIFO every tick. This is what writes the RSX sync-fence
+              * labels the game's per-frame logic blocks on, so it has to keep
+              * advancing at 60 Hz even while present() throttles. */
++#ifdef __PROSPERO__
++            { static bool told; if (!told) { told = true; ms_thread_role(3); } }
++#endif
+             if (rsx_ok) CLOCK_TIMED(st_drain, cellGcm_rsx_process_fifo());
+             next_tick += period_us;
+             fired++;
+@@ -609,7 +614,9 @@ static void log_pump_start(void)
+         const int fd = i ? STDERR_FILENO : STDOUT_FILENO;
+         int fds[2];
+         if (pipe(fds) != 0) return;
++#ifdef F_SETPIPE_SZ
+         fcntl(fds[1], F_SETPIPE_SZ, 1 << 20);
++#endif
+         s_logs[i].out = dup(fd);
+         s_logs[i].in = fds[0];
+         fcntl(s_logs[i].out, F_SETFD, FD_CLOEXEC);      /* the pump's own ends stay in this process */
+@@ -737,7 +744,11 @@ int main(int argc, char** argv)
+      * PS3_SIM_60=0 is the game as shipped: a fixed 1/30 s a frame, every
+      * second vblank. The vblank handler counts vblanks to decide its flips,
+      * so it gets every one (GCM_VBLANK_EACH, libs/video/cellGcmSys.c). */
+-    env_default("PS3_SIM_60", "1");
++    env_default("PS3_SIM_60", "0");              /* Apocalypse's clock; Pacific Rift has PS3RECOMP_FPS */
++    env_default("PS3_USLEEP_CAP", "4af6d0:50"); /* its job batch thread (func_004AF670) looks every 50 us, not 200 */
++    env_default("GCM_VBLANK_EACH", "1");         /* its vblank handler counts them (func_00522448) */
++    env_default("SPURS_MAXCONT_MIN", "6");       /* its three WWS job lists ask for one SPU each */
++    env_default("SPU_INTERP_UNLIFTED", "1");     /* DSP plug-ins loaded where no translation fits */
+     /* MultiStream's MP3 decoder is the firmware's flashMP3.pic, loaded into
+      * the task's LS at run time: lifted from the user's dev_flash, it ends
+      * the livelock that killed race audio (docs/NOTES.md "Race"). */
+@@ -826,7 +837,8 @@ int main(int argc, char** argv)
+      * waited on a label its SPU lighting job wrote when done; without the wait
+      * the RSX read half-lit tiles. Bounded (GCM_SEMA_TIMEOUT_MS, 1 s) so a
+      * label nothing writes cannot wedge the drain. */
+-    env_default("GCM_SEMA_ACQUIRE", "1");       /* inherited from inFAMOUS 2; revisit for MotorStorm */
++    env_default("GCM_SEMA_ACQUIRE", "1");       /* the vblank handler's label paces the flips */
++    env_default("GCM_SEMA_TIMEOUT_MS", "250");
+ #ifndef _WIN32
+     /* RSX local memory write tracking (runtime/memory/guest_wtrack.h): a
+      * texture whose pages nobody wrote is not hashed again. =2 verifies it
+@@ -848,7 +860,7 @@ int main(int argc, char** argv)
+     setvbuf(stdout, NULL, _IONBF, 0);   /* unbuffered: do not lose prints on a kill */
+ #endif
+ 
+-    printf("=== MotorStorm Apocalypse (ps3recomp) ===\n");
++    printf("=== MotorStorm: Pacific Rift (ps3recomp) ===\n");
+ 
+     if (!alloc_guest_vm()) {
+         fprintf(stderr, "ERROR: could not allocate the guest address space\n");
+@@ -980,6 +992,9 @@ int main(int argc, char** argv)
+ #endif
+     printf("[boot] /dev_hdd0 -> %s, /dev_flash -> %s\n",
+            getenv("PS3_HDD0_ROOT"), getenv("PS3_DEV_FLASH") ? getenv("PS3_DEV_FLASH") : "(runtime default)");
++#ifdef __PROSPERO__
++    fw_mp3_register(getenv("PS3_DEV_FLASH"));
++#endif
+ 
+     uint32_t entry = ppu_load_elf(game.report.eboot.c_str());
+     if (!entry) {
+diff --git a/work/port/native_passes.c b/work/port/native_passes.c
+index 774d067..51abfa9 100644
+--- a/work/port/native_passes.c
++++ b/work/port/native_passes.c
+@@ -1,63 +1,2 @@
+-/* MotorStorm Apocalypse (BCES-00484): SPU jobs whose pixel work the GPU does
+- * instead.
+- *
+- * The mechanism, from the runtime (rsx_draw_engine.h, spu_workload.h): once a
+- * job's inputs and outputs in guest memory are known (EAs, sizes, the job
+- * module overlay and the LS entry of its per-tile/per-kernel function), a pass
+- * here
+- *   - describes them to the draw engine (rsx_draw_engine_set_native_ssao /
+- *     rsx_draw_engine_set_native_lighting / rsx_draw_engine_set_native_mlaa,
+- *     or a new pass added there),
+- *   - can watch the job's parameter DMA (spu_dma_get_watch),
+- *   - gates the SPU function so it returns at once while the GPU's result is
+- *     live (spu_gate_function), and
+- *   - skips the job's transfers that then carry nothing (spu_dma_skip_range).
+- *
+- * EDGE MLAA (PS3_NATIVE_MLAA, default 1; 0 is the game's own SPU path). The
+- * race frame is tonemapped into the local target 0x02AA0000 (the picture at
+- * 20,30 in it, at the dynamic resolution), copied with NV3089 to a buffer in
+- * main memory, its borders filled from a 4x4 texel, antialiased there by the
+- * five EDGE MLAA SPU tasks, which release label 0x480 when done, and copied
+- * scaled (to 1240x680 at 20,20) into the display buffer once the RSX's
+- * semaphore acquire of 0x480 is met (docs/NOTES.md "Race rendering"). The
+- * display copy of frame N comes early in frame N+1. On the GPU: the copy and
+- * the fills are left out, and the display copy is the engine's own MLAA over
+- * the target plus a bilinear blit into the display buffer's target -- no
+- * write-back of the target with its wait for the GPU, no per-pixel copies, no
+- * upload. The SPU tasks still run, on a buffer nobody reads any more, and the
+- * RSX still waits for them at 0x480: that wait also keeps the PPU from
+- * signalling the tasks for the next frame while they are still running (the
+- * boot hung now and then when it passed). PS3_NATIVE_MLAA=2 passes it anyway,
+- * for measurement. */
+-#include <stdint.h>
+-#include <stdio.h>
+-#include <stdlib.h>
+-
+-#include "rsx_draw_engine.h"
+-
+-#define MLAA_SOURCE_TARGET 0x02AA0000u   /* local: the tonemap target */
+-#define MLAA_LABEL         0x480u        /* the semaphore the display copy waits on */
+-
+-static void native_mlaa_init(void)
+-{
+-    const char* e = getenv("PS3_NATIVE_MLAA");
+-    const unsigned mode = e ? (unsigned)strtoul(e, NULL, 0) : 1u;
+-    if (mode != 1u && mode != 2u) {
+-        fprintf(stderr, "[port] native MLAA off: the SPUs antialias the frame\n");
+-        return;
+-    }
+-    const rsx_native_mlaa_desc d = {
+-        .mode       = 1u,
+-        .src_offset = MLAA_SOURCE_TARGET,
+-        .label      = MLAA_LABEL,
+-        .skip_acquire = mode == 2u,
+-    };
+-    rsx_draw_engine_set_native_mlaa(&d);
+-    fprintf(stderr, "[port] native MLAA on%s (PS3_NATIVE_MLAA=0 for the SPU path)\n",
+-            mode == 2u ? ", semaphore 0x480 passed" : "");
+-}
+-
+-void port_native_passes_init(void)
+-{
+-    native_mlaa_init();
+-}
++/* Pacific Rift has no SPU post-processing the GPU does instead. */
++void port_native_passes_init(void) {}
+diff --git b/work/port/port_patches.cpp b/work/port/port_patches.cpp
+new file mode 100644
+index 0000000..6c69436
+--- /dev/null
++++ b/work/port/port_patches.cpp
+@@ -0,0 +1,226 @@
++/* MotorStorm: Pacific Rift port -- the functions that work/tools/patch_lift.py
++ * splices calls to into the lifted PPU code. Each runs at the entry of one
++ * lifted game function, before its body, and may adjust the arguments. */
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <cstdlib>
++#include <ctime>
++#include "ppu_context.h"
++
++/* The lifted code's register file; gpr[32] is its first member (see
++ * ppu_recomp.h / runtime/ppu/ppu_context.h). Same tag, so the same symbol. */
++struct ppu_context;
++static inline uint64_t& gpr(ppu_context* c, int i) { return reinterpret_cast<uint64_t*>(c)[i]; }
++
++/* PS3RECOMP_FPS=60: run the game at 60 fps at the right speed.
++ *
++ * The game's frame timer has a fixed step of n * 1e6 / 60 us, where n is the
++ * number of vblanks per frame passed to its SetInterval (func_00435D18), and
++ * its vblank handler releases the RSX's pre-flip semaphore every n vblanks
++ * (the threshold is copied from the same field each frame). The game asks for
++ * n = 2: a 1/30 s step and a flip every second vblank. With n = 1 the step is
++ * 1/60 s and a frame may flip on every vblank, so the simulation advances at
++ * the same speed per second at twice the frame rate (measured: the game clock
++ * gains exactly 1/60 per flip). Default 30, the game as shipped. */
++void port_timer_interval(ppu_context* ctx)
++{
++    static int fps = -1;
++    if (fps < 0) {
++        const char* e = getenv("PS3RECOMP_FPS");
++        fps = (e && atoi(e) == 60) ? 60 : 30;
++        if (fps == 60) printf("[fps] 60 fps mode: frame timer interval 2 -> 1 vblank\n");
++    }
++    if (fps == 60 && (uint32_t)gpr(ctx, 4) == 2) gpr(ctx, 4) = 1;
++}
++
++/* PS3RECOMP_FPS=60: a frame that misses 60 still advances the game by the
++ * time it took. func_008CF1C0 runs once a frame with the frame step in f1
++ * (1/60 in 60 fps mode, scaled by the game itself, e.g. 1/20 of it in the
++ * crash camera's slow motion) and hands it to the game clock and the other
++ * per-frame updates. A frame shown for two vblanks gets twice the step, the
++ * 30 fps mode's step, instead of playing in slow motion. At most
++ * PS3RECOMP_DT_MAX vblanks are made up. Default 1 (off): the made-up step
++ * lands a frame late (the long frame moved one step, the next one jumps two),
++ * so below 60 the car lurched back and forth along the road and the physics
++ * alternated 1/60 and 1/30 steps (riders thrown off). Off, every frame is
++ * 1/60 s and the game runs a little slow while it is below 60 fps;
++ * PS3RECOMP_DT_MAX=2 restores the catch-up. PS3RECOMP_DT_LOG=1 logs it. */
++extern "C" uint32_t cellGcm_vblank_ticks(void);
++static inline double& fpr(ppu_context* c, int i) { return reinterpret_cast<double*>(reinterpret_cast<uint64_t*>(c) + 32)[i]; }
++void port_frame_dt(ppu_context* ctx)
++{
++    static int fps = -1, maxv = 1, log = 0, force = 0;
++    if (fps < 0) {
++        const char* e = getenv("PS3RECOMP_FPS");
++        fps = (e && atoi(e) == 60) ? 60 : 30;
++        e = getenv("PS3RECOMP_DT_MAX"); if (e && atoi(e) >= 1) maxv = atoi(e);
++        e = getenv("PS3RECOMP_DT_LOG"); log = e && *e == '1';
++        e = getenv("PS3RECOMP_DT_FORCE"); force = e ? atoi(e) : 0;   /* test: always this many */
++    }
++    static uint32_t last;
++    const uint32_t v = cellGcm_vblank_ticks();
++    uint32_t d = last ? v - last : 1u;
++    last = v;
++    if (fps != 60) return;
++    if (force > 0) d = (uint32_t)force;
++    if (d < 1u) d = 1u;
++    if (d > (uint32_t)maxv) d = (uint32_t)maxv;
++    const double f1 = fpr(ctx, 1);
++    if (log) {
++        static double lf; static uint32_t n, made;
++        n++; if (d > 1u) made++;
++        if (f1 != lf || (n % 600) == 0) {
++            struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
++            fprintf(stderr, "[dt] t=%.3f frame %u f1=%.6f x%u (stretched %u)\n",
++                    ts.tv_sec + ts.tv_nsec / 1e9, n, f1, d, made);
++            lf = f1;
++        }
++    }
++    if (d > 1u) fpr(ctx, 1) = f1 * (double)d;
++}
++
++extern "C" uint8_t* vm_base;
++static inline uint32_t be32(uint32_t a) { const uint8_t* p = vm_base + a; return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
++static inline void wbe32(uint32_t a, uint32_t v) { uint8_t* p = vm_base + a; p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
++
++/* Camera shake, off by default (both frame rates); PS3RECOMP_CAMERA_SHAKE=1
++ * keeps the game's own. Two systems shake the picture: the chase camera's
++ * shake springs (port_shake_skip below) and evo::camerasystem::Shake, the
++ * jolts on bumps, landings and impacts (port_camshake_*). With it on, the
++ * 60 fps fixes below keep both at their 30 Hz behaviour. */
++static int camera_shake_on(void)
++{
++    static int on = -1;
++    if (on < 0) { const char* e = getenv("PS3RECOMP_CAMERA_SHAKE"); on = e && *e == '1'; }
++    return on;
++}
++
++/* PS3RECOMP_FPS=60: the chase camera's shake at the rate it was tuned for.
++ * func_0037FB68(camera r3, vehicle r4) steps the shake springs
++ * (CHASE_SHAKE_* in data/camera_config_files/chase_cameras/: per-step max
++ * acceleration and damping) once per call and never reads the frame time.
++ * At 60 fps it took twice as many steps a second, which shook the picture
++ * much harder over rough ground. It now runs once per two vblanks per camera,
++ * the 30 fps cadence, and keeps its last state in between.
++ * PS3RECOMP_SHAKE_60=1 turns this off. Returns nonzero to skip the call.
++ * Camera shake off: zeroes the shake amounts instead, every call (the camera
++ * reloads them when the vehicle changes). */
++int port_shake_skip(ppu_context* ctx)
++{
++    if (!camera_shake_on()) {
++        /* CHASE_SHAKE_SLOW_AMOUNT (+0x230) and _FAST_AMOUNT (+0x260), x y z:
++         * zero, so the springs settle at rest (verified against the
++         * buggy00 config: 2 2 1 and 7 20 5 at these offsets). */
++        const uint32_t o = (uint32_t)gpr(ctx, 3);
++        for (uint32_t i = 0; i < 12; i += 4) { wbe32(o + 0x230u + i, 0u); wbe32(o + 0x260u + i, 0u); }
++        return 0;
++    }
++    static int on = -1;
++    if (on < 0) {
++        const char* e = getenv("PS3RECOMP_FPS");
++        const char* o = getenv("PS3RECOMP_SHAKE_60");
++        on = (e && atoi(e) == 60) && !(o && *o == '1');
++    }
++    if (!on) return 0;
++    static uint32_t cam[8], last[8];
++    const uint32_t obj = (uint32_t)gpr(ctx, 3);
++    const uint32_t tick = cellGcm_vblank_ticks() / 2u;
++    int k = 0;
++    while (k < 8 && cam[k] && cam[k] != obj) k++;
++    if (k == 8) k = (int)(obj >> 4) & 7;          /* full: reuse a slot */
++    static int log = -1; static uint32_t calls, runs;
++    if (log < 0) { const char* e = getenv("PS3RECOMP_DT_LOG"); log = e && *e == '1'; }
++    if (log && (++calls % 600) == 0)
++        fprintf(stderr, "[shake] %u calls, %u stepped\n", calls, runs);
++    if (cam[k] == obj && last[k] == tick) return 1;
++    cam[k] = obj; last[k] = tick; runs++;
++    return 0;
++}
++
++/* PS3RECOMP_FPS=60: camera-system shake noise at its 30 Hz rate.
++ * evo::camerasystem::Shake's update (func_0042E3F0, vtable 0x0103EB48 slot 2)
++ * draws fresh random offsets from the game's RNG (func_00439820: an 8-byte
++ * TEA state at *(TOC+0x7448)) on every call, and applies them to the camera
++ * matrix it is given. At 60 fps the jolts after a bump or landing (the ones
++ * that also rumble) changed direction twice as often. The update still runs
++ * every frame, but within one 30 Hz tick a shake replays the draws it made at
++ * the tick's first update: each draw is recomputed from the RNG state recorded
++ * then, on a scratch copy, so the game's RNG itself is untouched.
++ * PS3RECOMP_SHAKE_60=1 turns this off too. */
++uint32_t g_shk_rec_total, g_shk_rep_total;
++namespace {
++struct ShakeRec { uint32_t obj, tick; uint32_t n; uint32_t st[16][2]; };
++ShakeRec g_shk[8];
++ShakeRec* g_shk_cur;      /* the shake whose update is running, or null */
++int g_shk_replay;         /* that update replays its tick's draws */
++int g_shk_off;            /* camera shake off: every draw of the update is neutral */
++uint32_t g_shk_i;         /* the next draw within it */
++}
++static int shake_60_on(void)
++{
++    static int on = -1;
++    if (on < 0) {
++        const char* e = getenv("PS3RECOMP_FPS");
++        const char* o = getenv("PS3RECOMP_SHAKE_60");
++        on = (e && atoi(e) == 60) && !(o && *o == '1');
++    }
++    return on;
++}
++void port_camshake_enter(ppu_context* ctx)
++{
++    g_shk_cur = nullptr;
++    g_shk_off = !camera_shake_on();
++    if (g_shk_off || !shake_60_on()) return;
++    const uint32_t obj = (uint32_t)gpr(ctx, 3), tick = cellGcm_vblank_ticks() / 2u;
++    int k = 0;
++    while (k < 8 && g_shk[k].obj && g_shk[k].obj != obj) k++;
++    if (k == 8) k = (int)(obj >> 4) & 7;
++    ShakeRec* r = &g_shk[k];
++    if (r->obj == obj && r->tick == tick) { g_shk_replay = 1; }
++    else { r->obj = obj; r->tick = tick; r->n = 0; g_shk_replay = 0; }
++    g_shk_cur = r; g_shk_i = 0;
++    static int log = -1; static uint32_t calls, replays; extern uint32_t g_shk_rec_total, g_shk_rep_total;
++    if (log < 0) { const char* e = getenv("PS3RECOMP_DT_LOG"); log = e && *e == '1'; }
++    calls++; replays += g_shk_replay;
++    if (log && (calls % 300) == 0)
++        fprintf(stderr, "[camshake] %u updates, %u replayed, draws recorded %u replayed %u\n", calls, replays, g_shk_rec_total, g_shk_rep_total);
++}
++/* At func_00439820's entry. Nonzero: f1 holds the draw, skip the body. */
++int port_camshake_rand(ppu_context* ctx)
++{
++    const uint32_t lr = (uint32_t)ctx->lr;
++    if (lr < 0x0042E3F0u || lr >= 0x0042F6E8u) return 0;          /* not a draw of the shake */
++    if (g_shk_off) {
++        /* The shake turns each draw r into 2r - c, c the float at
++         * TOC+0x7010, times its amplitude: r = c/2 is no offset. The real
++         * draw still runs (the wrapper's body), so the game's RNG sequence
++         * is unchanged. */
++        const uint64_t lr0 = ctx->lr;
++        gpr(ctx, 3) = be32((uint32_t)gpr(ctx, 2) + 0x7448u);
++        ctx->lr = 0x00439834u;
++        { void func_00439678(ppu_context*); func_00439678(ctx); }
++        ctx->lr = lr0;
++        const uint32_t cu = be32((uint32_t)gpr(ctx, 2) + 0x7010u);
++        float c; memcpy(&c, &cu, 4);
++        fpr(ctx, 1) = (double)c * 0.5;
++        return 1;
++    }
++    ShakeRec* r = g_shk_cur;
++    if (!r) return 0;
++    const uint32_t rng = be32((uint32_t)gpr(ctx, 2) + 0x7448u);
++    if (!g_shk_replay) {
++        if (r->n < 16) { r->st[r->n][0] = be32(rng); r->st[r->n][1] = be32(rng + 4); r->n++; g_shk_rec_total++; }
++        return 0;
++    }
++    if (g_shk_i >= r->n) return 0;
++    /* the recorded state on a scratch copy below the stack pointer */
++    const uint32_t scratch = ((uint32_t)gpr(ctx, 1) - 0x200u) & ~15u;
++    wbe32(scratch, r->st[g_shk_i][0]); wbe32(scratch + 4, r->st[g_shk_i][1]);
++    g_shk_i++; g_shk_rep_total++;
++    const uint64_t r3 = gpr(ctx, 3);
++    gpr(ctx, 3) = scratch;
++    { void func_00439678(ppu_context*); func_00439678(ctx); }   /* leaf: f1 = the draw */
++    gpr(ctx, 3) = r3;
++    return 1;
++}
+diff --git a/work/port/ppu_native.cpp b/work/port/ppu_native.cpp
+index 38735c7..89b480f 100644
+--- a/work/port/ppu_native.cpp
++++ b/work/port/ppu_native.cpp
+@@ -36,6 +36,7 @@
+ #define PPU_INLINE_STORES 1
+ #include "ppu_recomp.h"
+ #include "ppu_native.h"
++#include "ps3emu/ps3_ftrace.h"
+ 
+ #include <stdint.h>
+ #include <stdio.h>
+@@ -236,7 +237,7 @@ static uint32_t lk_site(const ppu_context* c)
+ }
+ static void lk_stats_note(const ppu_context* c, uint32_t ea, uint64_t ns)
+ {
+-    enum { N = 32 };
++    enum { N = 256 };
+     static std::atomic<uint64_t> key[N], cnt[N], tot[N];
+     static std::atomic<uint32_t> lockea[N];
+     /* The event Wait (0xFF5AD8) is one site for every job batch: name its
+@@ -264,7 +265,7 @@ static void lk_stats_note(const ppu_context* c, uint32_t ea, uint64_t ns)
+     for (unsigned i = 0; i < N; i++) {
+         const uint64_t kk = key[i].load(std::memory_order_relaxed), n = cnt[i].exchange(0);
+         const uint64_t ms = tot[i].exchange(0) / 1000000ull;
+-        if (!kk || !n || p > (int)sizeof buf - 64) continue;
++        if (!kk || !n || ms < 20 || p > (int)sizeof buf - 64) continue;
+         p += snprintf(buf + p, sizeof buf - p, " %u@%08X(%08X):%llu,%llu", (unsigned)(kk >> 32), (uint32_t)kk,
+                       lockea[i].load(std::memory_order_relaxed), (unsigned long long)n, (unsigned long long)ms);
+     }
+@@ -339,7 +340,9 @@ static int nat_lock(ppu_context* c)
+     /* PS3_TIMELINE: a contended acquire's start and end ("lkw0"/"lkw1": thread, caller lr). */
+     const int tl = g_ps3_tl;
+     if (tl) ps3_tl("lkw0", (uint32_t)c->thread_id, lk_site(c));
++    const uint64_t ft0 = PS3_FT_ON() ? ps3_ft_now() : 0;      /* PS3_FTRACE: kind 16, a = the lock, b = the caller */
+     do lk_wait(ea); while (!nat_trylock(c, ea));
++    if (ft0) { const uint64_t ft1 = ps3_ft_now(); if (ft1 - ft0 >= ps3_ft_min_ns()) ps3_ft_span(16, (uint32_t)c->thread_id, ea, lk_site(c), ft0, ft1); }
+     if (tl) ps3_tl("lkw1", (uint32_t)c->thread_id, lk_site(c));
+     if (t0) { lk_stats_note(c, ea, lk_now_ns() - t0); lk_hold_begin(c, ea); }
+     /* PS3_LOCK_WATCH_SITE=<hex lr>: the first contended wait from that site
+@@ -713,22 +716,6 @@ extern "C" void havok_trace_dump(void)
+ }
+ 
+ static const ppu_native_desc s_funcs[] = {
+-    /* PS3_HAVOK_TRACE: job-queue traffic observers; all decline */
+-    { 0x008BDB08u, "hv_addjob", nat_hv_addjob, nullptr, nullptr, 0u },
+-    { 0x008C20D8u, "hv_semacq", nat_hv_semacq, nullptr, nullptr, 0u },
+-    { 0x008C219Cu, "hv_sem2", nat_hv_sem2, nullptr, nullptr, 0u },
+-    { 0x007820C0u, "hv_wait", nat_hv_wait, nullptr, nullptr, 0u },
+-    { 0x007828D0u, "hv_build", nat_hv_build, nullptr, nullptr, 0u },
+-    /* no compare (lifted = null): the lifted reset is the deadlock */
+-    { 0x00FF5B40u, "event_set", nat_event_set, nullptr, nullptr, 0u },
+-    /* the game's spinlock: futex waits instead of 250 us sleeps */
+-    { 0x00675D3Cu, "spin_lock", nat_lock, nullptr, nullptr, 0u },
+-    { 0x00675E00u, "spin_unlock", nat_unlock_fn, nullptr, nullptr, 0u },
+-    /* PS3_SIM_60: both always decline after patching the clock's fields */
+-    { 0x005EE2A4u, "clock_ctor", nat_clock_ctor, nullptr, nullptr, 0u },
+-    { 0x005EE178u, "clock_recompute", nat_clock_recompute, nullptr, nullptr, 0u },
+-    /* counts frame time and the time the dt clamp cuts; declines */
+-    { 0x001DA398u, "dt_clamp_note", nat_dt_clamp_note, nullptr, nullptr, 0u },
+     { 0u, nullptr, nullptr, nullptr, nullptr, 0u },
+ };
+ 
+diff --git a/work/port/stubs.cpp b/work/port/stubs.cpp
+index 047ddf9..c6d6eb2 100644
+--- a/work/port/stubs.cpp
++++ b/work/port/stubs.cpp
+@@ -1,5 +1,5 @@
+ /*
+- * MotorStorm Apocalypse (BCES-00484) -- game-specific hooks and overrides.
++ * ps3recomp game project -- game-specific hooks and overrides.
+  *
+  * main.cpp is the runner and is game-agnostic. This file is where a port puts
+  * everything that is not: the PRX loading hook it must answer, overrides for
+@@ -83,9 +83,9 @@ extern "C" void ps3_load_prx_modules(void)
+  * -----------------------------------------------------------------------*/
+ 
+ /*
+- *   // Skip an integrity check at guest address 0x00812FA0 (example address)
++ *   // Skip an integrity check at guest address 0x00812FA0
+  *   ps3::patches::nop_range(0x00812FA0, 0x00812FB0);
+  *
+  *   // Replace a function call with a direct return
+- *   ps3::patches::force_return(0x009A1000, 0);  // return 0 (example address)
++ *   ps3::patches::force_return(0x009A1000, 0);  // return 0
+  */
