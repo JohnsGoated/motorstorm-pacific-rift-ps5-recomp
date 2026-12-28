@@ -54,7 +54,7 @@ At start-up the game makes a PS5 trophy set from the one on your disc. A game ma
 
 It reads the trophy file of another PS5 game on your account as a pattern and changes nothing in it, so your account needs at least one PS5 game with trophies. Without that or without the loader, you get a plain notification instead. Earned trophies are also kept in the app's own folder.
 
-So far the PS5 has taken the set, and the trophy message was checked with the same code in the Apocalypse port. An unlock during play hasn't been checked yet. The trophies aren't real PSN trophies and this hasn't been tried on a console that is signed in to PSN, so stay offline. `MS_NATIVE_TROPHIES=0` in `ms-env.txt` turns it off, and deleting the two folders removes the game from the list.
+So far the set shows up in the PS5's trophy list, and the trophy message was checked with the same code in the Apocalypse port. An unlock during play hasn't been checked yet. The trophies aren't real PSN trophies and this hasn't been tried on a console that is signed in to PSN, so stay offline. `MS_NATIVE_TROPHIES=0` in `ms-env.txt` turns it off, and deleting the two folders removes the game from the list.
 
 ## Build it yourself
 

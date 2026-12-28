@@ -1,6 +1,6 @@
 // Puts the game's trophies into the console's own trophy list and shows the console's own trophy message.
 // The game (ps5_trophies.c) sends this small program to the payload loader on port 9021, because a game may not write where the console keeps trophies.
-// After RecompTrophy by lamarking (relay.c and watcher.c, GPL-3.0, https://github.com/cptlamarca/RecompTrophy). trophy_progress.c is that project's, unchanged.
+// After RecompTrophy by lamarking (relay.c and watcher.c, GPL-3.0, https://github.com/cptlamarca/RecompTrophy). trophy_progress.c is that project's, with one fix (extra groups).
 //
 // JOB/job.txt: "ID SET USER"; TROPHY.UCP, trophies.txt, unlocked.txt: see ps5_trophies.c and trophy_progress.c; name.txt: the game's name;
 // toast.txt: "TROPHY NAME" lines, the ones to show. JOB/result.txt, written last: "ID OK|ERROR SET_STATE PROGRESS_STATE SHOWN".

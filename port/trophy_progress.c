@@ -286,6 +286,7 @@ static size_t BuildProgressFile(const uint8_t* t, size_t t_size, uint8_t* s) {
     for (int i = 0; i < n; ++i) if (grades[i] == g) of_grade[m++] = ids[i];
     PutMask(r3 + 0x200 + (g - 1) * 0x80, of_grade, m);
   }
+  memset(r3 + 0x480, 0, 16);  // (the extra groups, like DLC: the template's, this set has none)
   PutMask(s + at[4] + 0x20, ids, n);
   uint8_t others[128];
   int m = 0;
@@ -365,6 +366,14 @@ static void RecordTrophies(void) {
       changed = true;
     }
     if (ucp) fclose(ucp);
+    // a file made before with the template's extra groups: the console showed a
+    // page of groups in front of the trophies
+    static const uint8_t kNone[16] = {0};
+    if (DirRecord(s, 0x300, &record_size, &count, &record) && record + 0x490 <= size &&
+        memcmp(s + record + 0x480, kNone, 16) != 0) {
+      memset(s + record + 0x480, 0, 16);
+      changed = true;
+    }
   }
   if (!size) {
     // made from another of the player's games' files
