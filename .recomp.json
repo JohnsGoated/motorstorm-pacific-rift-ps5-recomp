@@ -1,0 +1,24 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "MotorStorm: Pacific Rift",
+  "system": "PS3",
+  "type": "recomp",
+  "status": "released",
+  "targets": [
+    "PS5"
+  ],
+  "toolchain": "ps3recomp",
+  "approach": "PowerPC and SPU code translated to C and C++ ahead of time and compiled for the PS5",
+  "original": {
+    "region": "Europe",
+    "revision": "01.00",
+    "serial": "BCES00129"
+  },
+  "maintainers": [
+    {
+      "name": "JohnsGoated",
+      "link": "https://github.com/JohnsGoated"
+    }
+  ],
+  "notes": "Needs a jailbroken PS5. Menus, videos, sound, saving and Free-Play races work. Tested on one PS5 with some of the tracks. Split-screen is untested and online play doesn't work."
+}
