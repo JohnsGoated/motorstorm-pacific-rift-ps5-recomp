@@ -18,6 +18,7 @@ static FILE* s_pf; static char* s_pref; static double s_pt0;
 static std::atomic<int> s_pstate, s_pwords{48}; static int32_t s_pat[6];
 // MS_PROFILE_DEEP=<file>:<thread,thread..>:<from s>:<to s>:<every us>   only these threads (8 at most), 63 places from its stack each time (256-byte records: microseconds, places)
 static int32_t s_deep[63]; static std::atomic<bool> s_pdeep; static FILE* s_df; static int s_dthread[8], s_dn, s_dus; static double s_dfrom, s_dto;
+extern "C" int ms_live_prof;
 static double prof_now() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 static int64_t prof_cpu(const ProfThread& p) { timespec t; return p.has_clock && !clock_gettime(p.clock, &t) ? t.tv_sec * 1000000000ll + t.tv_nsec : -1; }
 static int32_t prof_rel(uint64_t a) { int64_t d = (int64_t)a - (int64_t)(uintptr_t)s_pref; return d > -(256ll << 20) && d < (256ll << 20) ? (int32_t)d : INT32_MIN; }
@@ -70,7 +71,8 @@ static void* prof_main(void*) {
     int tick = 0; long wrote = 0, lost = 0;
     for (;;) {
         usleep(5000); ++tick; static int f1, f2, f0, fn = -1; if (fn < 0) { const char* e = getenv("MS_PROFILE_FAST"); fn = e && sscanf(e, "%d,%d:%d:%d", &f1, &f2, &f0, &fn) == 4 ? fn : 0; }   // MS_PROFILE_FAST=<thread>,<thread>:<from s>:<to s>   only these two, every 5 ms
-        const double at = prof_now() - s_pt0; const bool fast = fn && at > f0 && at < fn; if (!fast && tick > 12000 && tick % 8) continue;   // after the first minute every 40 ms, so the file covers the whole run
+        const double at = prof_now() - s_pt0; const bool fast = fn && at > f0 && at < fn; if (!fast && ms_live_prof < 0 && tick > 12000 && tick % 8) continue;   // after the first minute every 40 ms, so the file covers the whole run
+        if (ms_live_prof == 0) continue;      // MS_LIVE: off until asked for
         static double s_sweep; const bool sweep = prof_now() - s_sweep > 10; if (sweep) s_sweep = prof_now();
         if (s_df && prof_now() - s_pt0 > s_dfrom) prof_deep();
         pthread_mutex_lock(&s_pmu);

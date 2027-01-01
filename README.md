@@ -14,7 +14,7 @@ MotorStorm: Pacific Rift (PS3, 2008) as a native program for a jailbroken PS5, w
 Tested so far on one PS5 with firmware 12.40. What to expect:
 
 - Only some of the tracks have been raced so far. If one gives you trouble, please open an issue and say which
-- The first race on a track can stutter while its shaders are made
+- An object can show up a moment late the first time you see it, while its shaders are made in the background
 - Split-screen hasn't been tested on the PS5. Online play doesn't work
 
 ## What you need

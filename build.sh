@@ -76,6 +76,8 @@ lift() {
 compile() {
     [ -f "$WORK/spu/sources.cmake" ] || die "run ./build.sh lift first"; export PS5_PAYLOAD_SDK=$SDK; local P=$WORK/port B=$WORK/build F
     mkdir -p "$P"; rsync -rc --delete "$here/port/" "$P/"; chmod +x "$P/launch.sh"
+    export RACE_PROFILE=$WORK/race.profdata      # the profile names files by their place
+    xz -dc "$here/profile/runtime.proftext.xz" | sed "s#^@MSA@#$MSA#" > "$WORK/race.proftext"; llvm-profdata merge -o "$RACE_PROFILE.new" "$WORK/race.proftext"; rm "$WORK/race.proftext"; cmp -s "$RACE_PROFILE.new" "$RACE_PROFILE" && rm "$RACE_PROFILE.new" || mv "$RACE_PROFILE.new" "$RACE_PROFILE"
     F="-Xclang -triple -Xclang x86_64-unknown-freebsd9 -D__PROSPERO__=1 -D__SCE__=1 -fshort-wchar -fomit-frame-pointer -include $P/include/ps5_compat.h -I$P/include -march=znver2 -ffp-contract=off -fno-stack-protector"
     [ -f "$B/build.ninja" ] || quiet cmake "$SDK/bin/prospero-cmake" -S "$MSA/work/port" -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPS3RECOMP_DIR="$KIT" -DRECOMP_DIR="$WORK/recomp" -DSPU_DIR="$WORK/spu" -DPORT_EXTRA_SOURCES="$P/fw_mp3.c" \
         -DPS3RECOMP_NO_SDL2=ON -DPS3RECOMP_NO_UI=ON -DPS3RECOMP_RSX_VULKAN=ON -DPS3RECOMP_BUILD_TESTS=OFF -DPS3RECOMP_FFMPEG_RUNTIME=ON -DPS3RECOMP_FFMPEG_INCLUDE_DIR="$FF/include" -DPS3RECOMP_VULKAN_INCLUDE_DIR="$VK/.deps/native/radv-release/include" \
